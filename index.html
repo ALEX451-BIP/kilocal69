@@ -862,13 +862,11 @@ function extraSellers() {
 }
 function sellerOf(id) { return MAYORISTAS.find(x => x.id === id) || extraSellers()[id] || null; }
 function allSellers() { return MAYORISTAS.concat(Object.values(extraSellers())); }
-function waFor(id) { const s = sellerOf(id); return (s && s.wa) || WA_ORDERS; }
+function waFor(id) { return WA_ORDERS; }
 function mayoristaNombre(id) { const m = sellerOf(id); return m ? m.nombre : id; }
 function mayoristaZona(id) { const m = sellerOf(id); return m ? m.zona : ''; }
 function normWA(raw) {
   let d = String(raw || '').replace(/\D/g, '').replace(/^00/, '').replace(/^0+/, '');
-  if (d.length === 10) d = '549' + d;
-  else if (d.startsWith('54') && !d.startsWith('549') && d.length === 12) d = '549' + d.slice(2);
   return d.length >= 11 && d.length <= 15 ? d : '';
 }
 
