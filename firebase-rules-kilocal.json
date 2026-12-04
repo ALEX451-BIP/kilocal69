@@ -1,0 +1,42 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "kilocal": {
+      "_nota": "Draft admin-only. NO verificado contra Firebase. Pegar en RTDB Rules y probar CA-11 con usuario sin permisos. Ajustar namespace si el app usa otra raiz.",
+
+      "mayoristas": {
+        ".read": true,
+        ".write": "auth != null && root.child('kilocal/admins').child(auth.uid).val() === true"
+      },
+      "productos": {
+        ".read": true,
+        ".write": "auth != null && root.child('kilocal/admins').child(auth.uid).val() === true",
+        "$prodId": {
+          "mayoristaId": { ".validate": "newData.isString() && newData.val().length > 0" }
+        }
+      },
+      "pedidos": {
+        ".read": "auth != null && root.child('kilocal/admins').child(auth.uid).val() === true",
+        ".write": "auth != null",
+        "$ordId": {
+          "mayoristaId": { ".validate": "newData.isString() && newData.val().length > 0" },
+          "estadoConfirmado": { ".validate": "auth != null && root.child('kilocal/admins').child(auth.uid).val() === true" }
+        }
+      },
+      "categorias": {
+        ".read": true,
+        ".write": "auth != null && root.child('kilocal/admins').child(auth.uid).val() === true"
+      },
+      "config": {
+        ".read": true,
+        ".write": "auth != null && root.child('kilocal/admins').child(auth.uid).val() === true"
+      },
+      "admins": {
+        ".read": "auth != null && root.child('kilocal/admins').child(auth.uid).val() === true",
+        ".write": false
+      }
+    }
+  }
+}

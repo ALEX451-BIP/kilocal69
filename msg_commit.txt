@@ -1,0 +1,6 @@
+kilocal69: publicar build local con admin.html y WhatsApp unico
+
+- index.html build local publicado (antes servia uno viejo de 180.678 B)
+- admin.html agregado (no existia en el servido)
+- WhatsApp unificado a 542645252045 en index.html y admin.html
+- Firebase kiosco-8ae45 namespace /kilocal sin cambios
