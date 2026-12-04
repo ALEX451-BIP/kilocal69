@@ -1270,7 +1270,6 @@ $('uploadBtn').addEventListener('click', () => {
   const empresa = $('mEmpresa').value.replace(/[<>]/g, '').trim(), zona = $('mZona').value.replace(/[<>]/g, '').trim(), wa = normWA($('mWa').value);
   if (empresa.length < 2) { formError('mEmpresa', 'Poné el nombre de tu empresa'); return; }
   if (zona.length < 2) { formError('mZona', 'Poné tu localidad'); return; }
-  if (!wa) { formError('mWa', 'Poné un WhatsApp válido con código de área'); return; }
   const sellerId = 'u' + String(KFB.uid).replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
   try { localStorage.setItem(LS + '_seller', JSON.stringify({ mEmpresa: empresa, mZona: zona, mEntrega: $('mEntrega').value, mWa: $('mWa').value })); } catch (e) {}
   const np = { id: uid('mp'), nombre, cat, caja: 'x' + unidades, unidades, precioCaja: precio, mayorista: sellerId, empresa, zona, entregaTipo: $('mEntrega').value, wa, stock, fecha: Date.now(), activo: true, owner: KFB.uid };
@@ -1351,7 +1350,6 @@ $('csvPublish').addEventListener('click', () => {
   const empresa = $('mEmpresa').value.replace(/[<>]/g, '').trim(), zona = $('mZona').value.replace(/[<>]/g, '').trim(), wa = normWA($('mWa').value);
   if (empresa.length < 2) { formError('mEmpresa', 'Antes completá el nombre de tu empresa'); return; }
   if (zona.length < 2) { formError('mZona', 'Antes completá tu localidad'); return; }
-  if (!wa) { formError('mWa', 'Antes completá un WhatsApp válido'); return; }
   const sellerId = 'u' + String(KFB.uid).replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
   let n = 0;
   csvPending.forEach(r => {
