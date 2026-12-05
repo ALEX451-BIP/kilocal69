@@ -1919,5 +1919,22 @@ setTimeout(function(){els.forEach(function(el){el.classList.add('in')})},2500);}
 })();
 </script>
 
+<button id="adminOpenBtn" type="button" onclick="window.k69ShowAdmin&&window.k69ShowAdmin()" style="position:fixed;bottom:14px;right:14px;z-index:9999;padding:10px 14px;border-radius:999px;border:1px solid #3b82f6;background:#3b82f6;color:#fff;cursor:pointer;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25)">Admin</button>
+<script>
+(function(){
+  var buf = '';
+  var SEQ = "123456789";
+  document.addEventListener('keydown', function(e){
+    var k = e.key || '';
+    // only track plain digit presses; ignore when typing inside inputs/textareas/contenteditable
+    var tgt = e.target || {};
+    var inField = (tgt.tagName==='INPUT' || tgt.tagName==='TEXTAREA' || tgt.isContentEditable);
+    if (k.length === 1 && k >= '0' && k <= '9' && !inField) {
+      buf = (buf + k).slice(-SEQ.length);
+      if (buf === SEQ) { buf=''; if (window.k69ShowAdmin) window.k69ShowAdmin(); }
+    } else if (k.length > 1) { buf=''; }
+  });
+})();
+</script>
 </body>
 </html>
