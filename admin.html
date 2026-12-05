@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex,nofollow">
+<title>KILOCAL69 — Panel Admin (protegido)</title>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
+<style>
+  :root{--bg:#0e1116;--card:#171b22;--ink:#e8ecf1;--mut:#8a93a3;--ok:#1f9d57;--bad:#d24848;--acc:#3b82f6}
+  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,Arial,sans-serif}
+  .wrap{max-width:980px;margin:0 auto;padding:16px}
+  h1{font-size:20px;margin:.2em 0}.card{background:var(--card);border:1px solid #232934;border-radius:10px;padding:14px;margin:12px 0}
+  input,select,button,textarea{font:inherit;padding:9px;border-radius:8px;border:1px solid #2a3140;background:#0e1116;color:var(--ink);margin:4px 0}
+  input,textarea,select{width:100%}button{cursor:pointer;background:var(--acc);border-color:var(--acc);color:#fff}
+  button.ghost{background:transparent;color:var(--ink);border-color:#2a3140}button.bad{background:var(--bad);border-color:var(--bad)}
+  .row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
+  table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:6px;border-bottom:1px solid #232934;vertical-align:top}
+  .muted{color:var(--mut);font-size:12px}.ok{color:var(--ok)}.bad{color:var(--bad)}
+  #gate{max-width:380px;margin:10vh auto}.hide{display:none!important}
+  .tag{display:inline-block;padding:1px 7px;border-radius:6px;background:#232934;font-size:11px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ====== GATE: login admin real ====== -->
+  <div id="gate" class="card">
+    <h1>KILOCAL69 · Admin</h1>
+    <p class="muted">Acceso solo para administradores. Firebase Email/Password + nodo <code>kilocal/admins/&lt;uid&gt;:true</code>. <strong>No</strong> se usa auth anónima para admin.</p>
+    <input id="admEmail" type="email" placeholder="admin@..." autocomplete="username">
+    <input id="admPass" type="password" placeholder="contraseña" autocomplete="current-password">
+    <button id="admLogin">Entrar como admin</button>
+    <p id="admMsg" class="muted"></p>
+    <p class="muted" style="margin-top:10px">
+      Estado: <span id="gateState">sin verificar</span>.
+      Requiere en Firebase: habilitar Email/Password, crear admin, <code>kilocal/admins/&lt;UID&gt;:true</code>, <strong>aplicar reglas</strong>
+      (ver <code>firebase-rules-kilocal.json</code> / <code>ADMIN_SETUP.md</code>). <strong>No</strong> poner secretos en el frontend; la seguridad real son las reglas.
+    </p>
+  </div>
+
+  <!-- ====== PANEL ====== -->
+  <div id="panel" class="hide">
+    <h1>KILOCAL69 · Panel admin</h1>
+    <p class="muted">uid <span id="who"></span> · <button class="ghost" id="admLogout">Salir</button></p>
+
+    <!-- Publicá tu lista (movido acá, fuera de público) -->
+    <div class="card">
+      <h2>Publicá tu lista — agregar mayorista <span class="tag">admin-only</span></h2>
+      <p class="muted">Los mayoristas <strong>NO</strong> se registran libremente; los incorporás vos. Público usa <strong>Sumate a KILOCAL</strong> → <code>wa.me/542645252045</code>. Escribe a <code>kilocal/mayoristas</code>.</p>
+      <div class="row">
+        <input id="mNombre" placeholder="Nombre del mayorista">
+        <input id="mUbic" placeholder="Ubicación">
+      </div>
+      <textarea id="mDesc" placeholder="Descripción" rows="2"></textarea>
+      <div class="row">
+        <input id="mMin" placeholder="Compra mínima" inputmode="numeric">
+        <input id="mZonas" placeholder="Zonas de entrega (coma)">
+        <input id="mTel" placeholder="WhatsApp">
+      </div>
+      <div class="row">
+        <input id="mTarifaBase" placeholder="Tarifa base envío" inputmode="numeric">
+        <input id="mPrecioKm" placeholder="Precio por km" inputmode="numeric">
+        <select id="mModalidad"><option value="ida">ida</option><option value="ida_vuelta">ida y vuelta</option></select>
+        <input id="mDistMax" placeholder="Distancia máxima km" inputmode="numeric">
+        <input id="mDepo" placeholder="Dirección depósito">
+      </div>
+      <button id="mAdd">Publicá tu lista (guardar mayorista)</button>
+      <p class="muted">Activar/desactivar no borra productos ni configuración. Distancia real por ruta: proveedor externo (<code>BLOQUEADO</code>); sin distancia verificable, mostrar "Envío pendiente de confirmación". <strong>No se inventan tarifas.</strong></p>
+    </div>
+
+    <!-- Mayoristas -->
+    <div class="card"><h2>Mayoristas</h2><div id="mayoristasList">cargando…</div></div>
+
+    <!-- Productos -->
+    <div class="card">
+      <h2>Productos <span class="tag">kilocal/products</span></h2>
+      <div class="row">
+        <input id="pNombre" placeholder="Producto">
+        <input id="pPrecio" placeholder="Precio" inputmode="numeric">
+        <input id="pStock" placeholder="Stock/cantidad" inputmode="numeric">
+        <input id="pMayorista" placeholder="mayoristaId">
+        <input id="pCat" placeholder="Categoría">
+      </div>
+      <button id="pAdd">Agregar producto</button>
+      <div id="productosList" style="margin-top:10px">cargando…</div>
+    </div>
+
+    <!-- Pedidos -->
+    <div class="card"><h2>Pedidos <span class="tag">kilocal/orders</span></h2><div id="ordersList">cargando…</div></div>
+
+    <!-- Notas -->
+    <div class="card">
+      <h2>Estado / pendientes</h2>
+      <p class="muted">
+        <strong>No verificado en producción.</strong> Requiere aplicar <code>firebase-rules-kilocal.json</code>, admin en <code>kilocal/admins</code>, probar <strong>CA-10/CA-11</strong> (escritura no autorizada rechazada por reglas, no solo por UI), confirmar schema real de <code>kilocal/products</code>/<code>kilocal/orders</code>, y que la app pública lea <code>kilocal/mayoristas</code>. <code>kilocal69</code> hoy usa <code>signInAnonymously</code> + <code>/kilocal/products</code> + <code>/kilocal/orders</code> y mayoristas seed local; <code>kilocal/mayoristas</code> es nuevo. CSV/Excel import, estadísticas, distancia real por ruta y resto de CA = ver <code>PROMPT_KILOCAL_OPENCODE.md</code>. No pagos. No flota propia. No datos inventados.
+      </p>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var FIREBASE_CONFIG = {
+    apiKey: "AIzaSyBqWMGTraqPEvUEgejRJ20Ey4FaVPo7mjY",
+    authDomain: "kiosco-8ae45.firebaseapp.com",
+    databaseURL: "https://kiosco-8ae45-default-rtdb.firebaseio.com",
+    projectId: "kiosco-8ae45",
+    storageBucket: "kiosco-8ae45.firebasestorage.app",
+    messagingSenderId: "635558725301",
+    appId: "1:635558725301:web:8a399c734ad518ea5da0fc"
+  };
+  var DB=null, AUTH=null;
+  function $(id){ return document.getElementById(id); }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function setState(s){ $('gateState').textContent=s; }
+  function setMsg(s,cls){ var m=$('admMsg'); m.textContent=s; m.className='muted '+(cls||''); }
+
+  try {
+    firebase.initializeApp(FIREBASE_CONFIG);
+    DB = firebase.database(); AUTH = firebase.auth();
+  } catch(e){ setState('SDK no cargado: '+e); }
+
+  function isAdmin(uid){
+    if(!DB || !uid) return Promise.resolve(false);
+    return DB.ref('kilocal/admins/'+uid).once('value').then(function(s){ return s.val()===true; }).catch(function(){ return false; });
+  }
+
+  if (AUTH){
+    AUTH.onAuthStateChanged(function(u){
+      if(!u){ $('panel').classList.add('hide'); $('gate').classList.remove('hide'); return; }
+      isAdmin(u.uid).then(function(ok){
+        if(ok){ $('gate').classList.add('hide'); $('panel').classList.remove('hide'); $('who').textContent=u.uid; loadAll(); setState('admin OK'); }
+        else { $('panel').classList.add('hide'); $('gate').classList.remove('hide'); setMsg('No sos admin (kilocal/admins/'+u.uid+' != true).','bad'); }
+      });
+    });
+  }
+
+  $('admLogin').addEventListener('click',function(){
+    if(!AUTH){ setMsg('SDK no cargado','bad'); return; }
+    setMsg('entrando…');
+    AUTH.signInWithEmailAndPassword($('admEmail').value.trim(), $('admPass').value).then(function(){ setMsg('',''); })
+      .catch(function(e){ setMsg('login rechazado: '+(e&&e.message||e),'bad'); });
+  });
+  $('admLogout').addEventListener('click',function(){ if(AUTH) AUTH.signOut(); });
+
+  function listInto(el, ref, render){
+    if(!DB){ $(el).textContent='Firebase no disponible'; return; }
+    DB.ref(ref).on('value',function(s){
+      var v=s.val(); var rows=[];
+      if(v){ Object.keys(v).forEach(function(k){ rows.push(render(k, v[k])); }); }
+      $(el).innerHTML = rows.length? rows.join('') : '<p class="muted">vacío</p>';
+    }, function(err){ $(el).innerHTML='<p class="bad">error lectura: '+esc(err&&err.message||err)+'</p>'; });
+  }
+
+  function loadAll(){
+    listInto('mayoristasList','kilocal/mayoristas',function(k,m){
+      m=m||{};
+      var act = m.activo!==false;
+      return '<div class="row" style="align-items:center;border-bottom:1px solid #232934;padding:6px 0">'
+        +'<div><strong>'+esc(m.nombre||k)+'</strong> <span class="tag">'+(act?'activo':'inactivo')+'</span><br><span class="muted">'+esc(m.ubicacion||'')+' · '+esc(m.zonas||'')+' · base '+esc(m.tarifaBase||0)+' · $/km '+esc(m.precioKm||0)+' · '+esc(m.modalidad||'ida')+' · min '+esc(m.compraMinima||0)+'</span></div>'
+        +'<button class="ghost mToggle" data-k="'+esc(k)+'" data-a="'+(act?'1':'0')+'">'+(act?'Desactivar':'Activar')+'</button>'
+        +'<button class="bad mDel" data-k="'+esc(k)+'">Eliminar</button></div>';
+    });
+    listInto('productosList','kilocal/products',function(k,p){
+      p=p||{};
+      return '<tr><td>'+esc(p.nombre||p.name||k)+'</td><td>'+esc(p.precio!=null?p.precio:p.price)+'</td><td>'+esc(p.stock!=null?p.stock:p.cantidad)+'</td><td>'+esc(p.mayoristaId||p.mayorista||'')+'</td><td>'+esc(p.categoria||p.category||'')+'</td><td><button class="bad pDel" data-k="'+esc(k)+'">Eliminar</button></td></tr>';
+    });
+    // wrap productos table
+    setTimeout(function(){ var el=$('productosList'); if(el && el.innerHTML.indexOf('<tr>')>-1 && el.innerHTML.indexOf('<table')===-1){ el.innerHTML='<table><thead><tr><th>Producto</th><th>Precio</th><th>Stock</th><th>Mayorista</th><th>Cat</th><th></th></tr></thead><tbody>'+el.innerHTML+'</tbody></table>'; } },50);
+    listInto('ordersList','kilocal/orders',function(k,o){
+      o=o||{}; return '<tr><td>'+esc(k)+'</td><td>'+esc(o.mayorista||o.mayoristaId||'')+'</td><td>'+esc(o.total||o.subtotal||'')+'</td><td>'+esc(o.estado||o.status||'')+'</td></tr>';
+    });
+  }
+
+  document.addEventListener('click',function(e){
+    var t=e.target; if(!DB) return;
+    if(t.classList.contains('mToggle')){ DB.ref('kilocal/mayoristas/'+t.getAttribute('data-k')+'/activo').set(t.getAttribute('data-a')==='0'); }
+    if(t.classList.contains('mDel')){ if(confirm('Eliminar mayorista? (no borra sus productos; desactivá en vez de borrar si preferís)')) DB.ref('kilocal/mayoristas/'+t.getAttribute('data-k')).remove(); }
+    if(t.classList.contains('pDel')){ if(confirm('Eliminar producto?')) DB.ref('kilocal/products/'+t.getAttribute('data-k')).remove(); }
+  });
+
+  $('mAdd').addEventListener('click',function(){
+    if(!DB) return; var nom=$('mNombre').value.trim(); if(!nom){ setMsg('nombre del mayorista obligatorio','bad'); return; }
+    var id = nom.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || ('m-'+Date.now());
+    DB.ref('kilocal/mayoristas/'+id).set({
+      nombre:nom, ubicacion:$('mUbic').value.trim(), descripcion:$('mDesc').value.trim(),
+      compraMinima:Number($('mMin').value)||0, zonas:$('mZonas').value.trim(), whatsapp:$('mTel').value.trim(),
+      tarifaBase:Number($('mTarifaBase').value)||0, precioKm:Number($('mPrecioKm').value)||0,
+      modalidad:$('mModalidad').value, distanciaMaxKm:Number($('mDistMax').value)||0, deposito:$('mDepo').value.trim(),
+      activo:true, estadoEnvio:'pendiente_de_confirmacion', creadoEn:Date.now()
+    }).then(function(){ setMsg('mayorista guardado (verificar en app + reglas)','ok'); ['mNombre','mUbic','mDesc','mMin','mZonas','mTel','mTarifaBase','mPrecioKm','mDistMax','mDepo'].forEach(function(x){$(x).value='';}); })
+     .catch(function(e){ setMsg('escritura rechazada (¿reglas admin?): '+(e&&e.message||e),'bad'); });
+  });
+
+  $('pAdd').addEventListener('click',function(){
+    if(!DB) return; var nom=$('pNombre').value.trim(); if(!nom){ return; }
+    DB.ref('kilocal/products').push({
+      nombre:nom, name:nom, precio:Number($('pPrecio').value)||0, price:Number($('pPrecio').value)||0,
+      stock:Number($('pStock').value)||0, mayoristaId:$('pMayorista').value.trim(), mayorista:$('pMayorista').value.trim(),
+      categoria:$('pCat').value.trim(), category:$('pCat').value.trim(), activo:true
+    }).then(function(){ ['pNombre','pPrecio','pStock','pMayorista','pCat'].forEach(function(x){$(x).value='';}); })
+     .catch(function(e){ setMsg('escritura rechazada (¿reglas admin?): '+(e&&e.message||e),'bad'); });
+  });
+})();
+</script>
+</body>
+</html>

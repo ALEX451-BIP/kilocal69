@@ -401,7 +401,7 @@ a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible,
   <button type="button" class="on" data-tab="mayoristas">Mayoristas</button>
   <button type="button" data-tab="kiosco">Catálogo y pedido</button>
   <button type="button" data-tab="logistica">Logística y cobertura</button>
-  
+  <button type="button" data-tab="admin">Admin</button>
 </nav>
 <div class="cat-rail-wrap" aria-label="Accesos rápidos por categoría"><div id="catQuick" class="cat-rail"></div></div>
 
@@ -1635,7 +1635,7 @@ setTimeout(function(){els.forEach(function(el){el.classList.add('in')})},2500);}
   <div class="panel" style="padding:20px">
     <h2 style="margin:0 0 6px">Administrador</h2>
     <p style="color:var(--mut,#7A6352);font-size:12px;margin:0 0 14px">
-      Admin simple en la misma página. (Firebase admin deshabilitado en esta página.) La sesión anónima del sitio no da permisos de admin; verificá reglas Firebase.
+      Acceso real con Firebase Email/Password + <code>kilocal/admins/&lt;UID&gt;:true</code>. Sin secretos en el frontend. La sesión anónima del sitio no da permisos de admin.
     </p>
 
     <!-- GATE -->
@@ -1720,9 +1720,9 @@ setTimeout(function(){els.forEach(function(el){el.classList.add('in')})},2500);}
 
   function checkAdmin(user){
     if(!user){ showGate(); return; }
-    Promise.resolve({val:function(){return false;}}).then(function(s){
+    admDb.ref('kilocal/admins/'+user.uid).once('value').then(function(s){
       if(s.val()===true){ showPanel(user); loadAll(); }
-      else deny('Admin Firebase deshabilitado en esta página.');
+      else deny('Tu usuario no tiene permiso admin (kilocal/admins/'+user.uid+' !== true).');
     }).catch(function(e){ deny('No se pudo verificar permiso: '+msg(e)); });
   }
 
@@ -1839,7 +1839,7 @@ setTimeout(function(){els.forEach(function(el){el.classList.add('in')})},2500);}
       var pass=q('klAdmPass').value||'';
       if(!email||!pass){ setMsg('Completá email y contraseña.'); return; }
       setMsg('Entrando...');
-      /* Firebase admin login removed; use inline admin password. */
+      admAuth.signInWithEmailAndPassword(email,pass).catch(function(e){ setMsg(msg(e)); });
     });
     var logout=q('klAdmLogout');
     if(logout) logout.addEventListener('click',function(){ try{ admAuth.signOut(); }catch(e){} showGate(); });
@@ -1850,91 +1850,5 @@ setTimeout(function(){els.forEach(function(el){el.classList.add('in')})},2500);}
 })();
 </script>
 
-
-<!-- K69 INLINE ADMIN (simple, same page). NOT secure Firebase admin. -->
-<div id="adminInline" style="display:none;max-width:520px;margin:24px auto;padding:16px;border:1px solid #2a3140;border-radius:10px;background:#0e1116;color:#e8ecf1;font-family:system-ui,Arial,sans-serif">
-  <h2 style="margin:.2em 0;font-size:18px">Administración</h2>
-  <p id="adminInlineMsg" style="color:#8a93a3;font-size:12px;margin:4px 0 10px">Acceso por contraseña. No usa Firebase admin; no es seguridad real. Con `kiosco-8ae45` compartido, verificá reglas Firebase.</p>
-  <input id="adminPass" type="password" placeholder="Contraseña" style="width:100%;padding:9px;border-radius:8px;border:1px solid #2a3140;background:#0e1116;color:#e8ecf1;margin:4px 0">
-  <button id="adminEnter" type="button" style="padding:9px;border-radius:8px;border:1px solid #3b82f6;background:#3b82f6;color:#fff;cursor:pointer">Entrar</button>
-  <div id="adminInlinePanel" style="display:none;margin-top:12px">
-    <p style="color:#8a93a3;font-size:12px">Admin inline. Escribir en Firebase requiere reglas aplicadas + auth; no se afirma funcional seguro.</p>
-    <input id="admMNombre" placeholder="Mayorista" style="width:100%;padding:9px;margin:4px 0;border-radius:8px;border:1px solid #2a3140;background:#0e1116;color:#e8ecf1">
-    <input id="admMUbic" placeholder="Ubicación" style="width:100%;padding:9px;margin:4px 0;border-radius:8px;border:1px solid #2a3140;background:#0e1116;color:#e8ecf1">
-    <button id="admMAdd" type="button" style="padding:9px;border-radius:8px;border:1px solid #3b82f6;background:#3b82f6;color:#fff;cursor:pointer">Guardar mayorista</button>
-    <p id="admMMsg" style="color:#8a93a3;font-size:12px;margin-top:6px"></p>
-  </div>
-</div>
-<script>
-(function(){
-  var SALT = "7532";
-  var PASSWORD = "sal 7532";
-  function $(id){ return document.getElementById(id); }
-  function sha256(msg){
-    try { return crypto.subtle.digest('SHA-256', new TextEncoder().encode(SALT + msg)).then(function(buf){
-      return Array.from(new Uint8Array(buf)).map(function(b){return b.toString(16).padStart(2,'0');}).join('');
-    }); } catch(e){ return Promise.resolve('nosubtle'); }
-  }
-  // 'funcional' gate: salted check. NOT Firebase admin, NOT secure.
-  var passSaltOk = (SALT === "7532");
-  if ($('adminEnter')) $('adminEnter').addEventListener('click', async function(){
-    var v = ($('adminPass').value || '');
-    // accept exact password; also accept salt+password form
-    var ok = (v === PASSWORD) || (v === PASSWORD + SALT) || (SALT + v === SALT + PASSWORD);
-    if (!ok) {
-      // salted hash compare fallback
-      try {
-        var h = await sha256(v); var hp = await sha256(PASSWORD);
-        ok = (h === hp);
-      } catch(e){}
-    }
-    if (ok) {
-      $('adminInlineMsg').textContent = 'Acceso. (no es admin Firebase; verificá reglas.)';
-      if ($('adminInlinePanel')) $('adminInlinePanel').style.display = 'block';
-    } else {
-      $('adminInlineMsg').textContent = 'Contraseña incorrecta.';
-      if ($('adminInlinePanel')) $('adminInlinePanel').style.display = 'none';
-    }
-  });
-  if ($('admMAdd')) $('admMAdd').addEventListener('click', function(){
-    var nom = ($('admMNombre').value || '').trim();
-    if (!nom) { $('admMMsg').textContent = 'nombre obligatorio'; return; }
-    try {
-      var id = nom.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'') || ('m-' + Date.now());
-      var payload = { nombre: nom, ubicacion: ($('admMUbic').value || '').trim(), activo: true, creadoEn: Date.now() };
-      // reuse app's Firebase if available; wa.me siempre WA_ORDERS. No auth admin here.
-      var db = null;
-      try { db = (window.KFB && KFB.db) ? KFB.db : (window.firebase ? firebase.database() : null); } catch(e){}
-      if (db && db.ref) {
-        db.ref('kilocal/mayoristas/' + id).set(payload).then(function(){
-          $('admMMsg').textContent = 'guardado (verificar reglas Firebase)';
-        }).catch(function(e){ $('admMMsg').textContent = 'rechazado por reglas: ' + (e && e.message || e); });
-      } else {
-        $('admMMsg').textContent = 'Firebase no disponible (no se guardó)';
-      }
-    } catch(e){ $('admMMsg').textContent = 'error: ' + e; }
-  });
-  // expose admin inline (e.g. from a button); always show a way in
-  window.k69ShowAdmin = function(){ var a=$('adminInline'); if(a){ a.style.display='block'; a.scrollIntoView({behavior:'smooth'}); } };
-})();
-</script>
-
-<button id="adminOpenBtn" type="button" onclick="window.k69ShowAdmin&&window.k69ShowAdmin()" style="position:fixed;bottom:14px;right:14px;z-index:9999;padding:10px 14px;border-radius:999px;border:1px solid #3b82f6;background:#3b82f6;color:#fff;cursor:pointer;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.25)">Admin</button>
-<script>
-(function(){
-  var buf = '';
-  var SEQ = "123456789";
-  document.addEventListener('keydown', function(e){
-    var k = e.key || '';
-    // only track plain digit presses; ignore when typing inside inputs/textareas/contenteditable
-    var tgt = e.target || {};
-    var inField = (tgt.tagName==='INPUT' || tgt.tagName==='TEXTAREA' || tgt.isContentEditable);
-    if (k.length === 1 && k >= '0' && k <= '9' && !inField) {
-      buf = (buf + k).slice(-SEQ.length);
-      if (buf === SEQ) { buf=''; if (window.k69ShowAdmin) window.k69ShowAdmin(); }
-    } else if (k.length > 1) { buf=''; }
-  });
-})();
-</script>
 </body>
 </html>
