@@ -65,6 +65,9 @@
         <input id="mPrecioKm" placeholder="Precio por km" inputmode="numeric">
         <select id="mModalidad"><option value="ida">ida</option><option value="ida_vuelta">ida y vuelta</option></select>
         <input id="mDistMax" placeholder="Distancia máxima km" inputmode="numeric">
+        <input id="mLat" placeholder="Latitud (ej -31.53)" inputmode="decimal">
+        <input id="mLng" placeholder="Longitud (ej -68.52)" inputmode="decimal">
+        <button type="button" id="mGeoBtn" class="ghost">📍 Usar mi ubicación</button>
         <input id="mDepo" placeholder="Dirección depósito">
       </div>
       <button id="mAdd">Publicá tu lista (guardar mayorista)</button>
@@ -190,6 +193,7 @@
       compraMinima:Number($('mMin').value)||0, zonas:$('mZonas').value.trim(), whatsapp:$('mTel').value.trim(),
       tarifaBase:Number($('mTarifaBase').value)||0, precioKm:Number($('mPrecioKm').value)||0,
       modalidad:$('mModalidad').value, distanciaMaxKm:Number($('mDistMax').value)||0, deposito:$('mDepo').value.trim(),
+      lat:(function(){var v=parseFloat($('mLat').value);return isFinite(v)?v:null;})(), lng:(function(){var v=parseFloat($('mLng').value);return isFinite(v)?v:null;})(),
       activo:true, estadoEnvio:'pendiente_de_confirmacion', creadoEn:Date.now()
     }).then(function(){ setMsg('mayorista guardado (verificar en app + reglas)','ok'); ['mNombre','mUbic','mDesc','mMin','mZonas','mTel','mTarifaBase','mPrecioKm','mDistMax','mDepo'].forEach(function(x){$(x).value='';}); })
      .catch(function(e){ setMsg('escritura rechazada (¿reglas admin?): '+(e&&e.message||e),'bad'); });
@@ -203,6 +207,22 @@
       categoria:$('pCat').value.trim(), category:$('pCat').value.trim(), activo:true
     }).then(function(){ ['pNombre','pPrecio','pStock','pMayorista','pCat'].forEach(function(x){$(x).value='';}); })
      .catch(function(e){ setMsg('escritura rechazada (¿reglas admin?): '+(e&&e.message||e),'bad'); });
+  });
+})();
+</script>
+
+<script>
+(function(){
+  var b=document.getElementById('mGeoBtn');
+  if(!b) return;
+  b.addEventListener('click',function(){
+    if(!navigator.geolocation){ setMsg('Tu navegador no da ubicación','bad'); return; }
+    navigator.geolocation.getCurrentPosition(function(pos){
+      var la=document.getElementById('mLat'), ln=document.getElementById('mLng');
+      if(la) la.value=pos.coords.latitude;
+      if(ln) ln.value=pos.coords.longitude;
+      setMsg('Ubicación capturada','ok');
+    },function(){ setMsg('No se pudo obtener ubicación','bad'); },{enableHighAccuracy:true,timeout:8000,maximumAge:60000});
   });
 })();
 </script>

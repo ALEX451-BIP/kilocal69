@@ -558,6 +558,9 @@ a:focus-visible,button:focus-visible,summary:focus-visible,select:focus-visible,
     <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0">Tu pedido</h2><button type="button" id="closeCart" style="background:none;border:0;color:var(--ink);font-size:22px;cursor:pointer">✕</button></div>
     <div id="cartItems" style="margin-top:10px"></div>
     <div class="carttotal"><span>Total</span><span id="cartTotal">$0</span></div>
+    <div id="cartEnvio" class="note" style="font-size:11px;color:var(--mut);margin-top:4px"></div>
+    <button type="button" class="chipbtn" style="margin-top:6px" onclick="useMyGeo()">📍 Usar mi ubicación para calcular envío</button>
+    <div class="note" style="font-size:11px;margin-top:4px">Envío estimado = tarifa base + precio/km × km en línea recta. <b>Lo confirma el mayorista.</b> Sin ubicación/tarifa → "Envío pendiente de confirmación". No se inventan tarifas.</div>
     <label class="l" for="dNombre">Tu kiosco / negocio</label><input id="dNombre" name="nombre-kiosco" class="fi" autocomplete="name" inputmode="text" spellcheck="false" placeholder="Ej: Kiosco La Perla…">
     <label class="l">Provincia</label><select id="dProvincia" class="fi">
   <option>San Juan</option><option>Mendoza</option><option>San Luis</option><option>La Rioja</option><option>Otra — avísame antes de pedir</option>
@@ -625,8 +628,13 @@ function fbMergeProducts(snapVal) {
 }
 function fbLoad() {
   if (!KFB.db) return Promise.resolve(false);
-  return KFB.db.ref('/kilocal/products').once('value').then(function(snap){ fbMergeProducts(snap.val()); return true; })
+  var pProd = KFB.db.ref('/kilocal/products').once('value').then(function(snap){ fbMergeProducts(snap.val()); return true; })
     .catch(function(e){ KFB.error = String(e); return false; });
+  var pMay = KFB.db.ref('/kilocal/mayoristas').once('value').then(function(snap){
+    var v = snap.val(); var arr = !v ? [] : (Array.isArray(v) ? v.filter(Boolean) : Object.keys(v).map(function(k){ var o=v[k]; if(o&&typeof o==='object'&&o.id==null) o.id=k; return o; }));
+    KFB.mayoristas = arr; return true;
+  }).catch(function(e){ KFB.mayoristas = KFB.mayoristas || []; return false; });
+  return Promise.all([pProd, pMay]).then(function(){ return true; });
 }
 function fbOnValue(cb) {
   if (!KFB.db) return;
@@ -866,6 +874,16 @@ function extraSellers() {
       map[p.mayorista] = { id: p.mayorista, nombre: p.empresa, zona: p.zona || 'San Juan', entrega: p.entregaTipo || 'entrega', color: SELLER_COLORS[p.mayorista.length % SELLER_COLORS.length], wa: p.wa || '', real: true };
     }
   });
+  /* kilocal/mayoristas (panel admin): aporta ubicación + reglas de envío sin inventar */
+  (KFB.mayoristas || []).forEach(m => {
+    if (!m || !m.id) return;
+    var base = map[m.id] || { id: m.id, nombre: m.nombre || m.id, zona: m.zona || m.ubicacion || 'San Juan', entrega: 'entrega', color: '#172026', wa: m.whatsapp || m.wa || '', real: true };
+    var merged = Object.assign({}, base, m);
+    merged.id = m.id;
+    merged.nombre = m.nombre || base.nombre;
+    merged.entrega = m.entrega || (m.modalidad === 'retiro' ? 'retiro' : base.entrega) || 'entrega';
+    map[m.id] = merged;
+  });
   return map;
 }
 function sellerOf(id) { return MAYORISTAS.find(x => x.id === id) || extraSellers()[id] || null; }
@@ -1091,6 +1109,53 @@ function updateCartCount() {
   $('cartCount').textContent = n;
   $('cartFab').style.display = n > 0 ? 'grid' : 'none';
 }
+/* ============================ ENVÍO ESTIMADO (sin inventar) ============================ */
+const GEO_KEY = LS + '_geo';
+function numOrNull(v){ var n = Number(v); return (v===''||v==null||!isFinite(n)) ? null : n; }
+function haversineKm(a, b) {
+  if (!a || !b || a.lat==null || a.lng==null || b.lat==null || b.lng==null) return null;
+  var lat1=Number(a.lat), lng1=Number(a.lng), lat2=Number(b.lat), lng2=Number(b.lng);
+  if (!isFinite(lat1)||!isFinite(lng1)||!isFinite(lat2)||!isFinite(lng2)) return null;
+  var R=6371, toRad=function(d){return d*Math.PI/180;};
+  var dLat=toRad(lat2-lat1), dLng=toRad(lng2-lng1);
+  var h=Math.sin(dLat/2)*Math.sin(dLat/2)+Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLng/2)*Math.sin(dLng/2);
+  return 2*R*Math.asin(Math.min(1,Math.sqrt(h)));
+}
+function getKioscoGeo(){ try { var o=JSON.parse(localStorage.getItem(GEO_KEY)||'null'); if(o&&o.lat!=null&&o.lng!=null) return {lat:Number(o.lat),lng:Number(o.lng)}; } catch(e){} return null; }
+function setKioscoGeo(lat,lng){ try { localStorage.setItem(GEO_KEY, JSON.stringify({lat:Number(lat),lng:Number(lng),t:Date.now()})); } catch(e){} }
+function shippingFor(sellerId){
+  var m = sellerOf(sellerId) || {};
+  var tarifaBase = numOrNull(m.tarifaBase!=null?m.tarifaBase:m.tarifa_base);
+  var precioKm = numOrNull(m.precioKm!=null?m.precioKm:m.precio_km);
+  var maxKm = numOrNull(m.distanciaMaxKm!=null?m.distanciaMaxKm:(m.mDistMax!=null?m.mDistMax:m.distancia_max_km));
+  var kiosco = getKioscoGeo();
+  var mayo = { lat: numOrNull(m.lat!=null?m.lat:m.latitud), lng: numOrNull(m.lng!=null?m.lng:m.longitud) };
+  var km = haversineKm(kiosco, mayo);
+  var out = { estimado:false, envio:null, km: km, tarifaBase: tarifaBase, precioKm: precioKm, maxKm: maxKm, razon:'' };
+  if (tarifaBase==null && precioKm==null) { out.razon='mayorista sin tarifa declarada'; return out; }
+  if (!kiosco) { out.razon='falta tu ubicación'; return out; }
+  if (km==null) { out.razon='falta ubicación del mayorista'; return out; }
+  if (maxKm!=null && maxKm>0 && km>maxKm) { out.razon='fuera de radio ('+Math.round(km)+'km > '+maxKm+'km)'; return out; }
+  out.envio = Math.round((tarifaBase||0) + (precioKm||0) * km);
+  out.estimado = true;
+  out.razon = 'estimado · línea recta';
+  return out;
+}
+function useMyGeo(targetLatId, targetLngId){
+  if(!navigator.geolocation){ toast('Tu navegador no da ubicación'); return; }
+  navigator.geolocation.getCurrentPosition(function(pos){
+    var la=pos.coords.latitude, ln=pos.coords.longitude;
+    setKioscoGeo(la, ln);
+    if(targetLatId && $(targetLatId)) $(targetLatId).value=la;
+    if(targetLngId && $(targetLngId)) $(targetLngId).value=ln;
+    renderCart();
+    toast('Ubicación guardada');
+  }, function(){ toast('No se pudo obtener tu ubicación'); }, { enableHighAccuracy:true, timeout:8000, maximumAge:60000 });
+}
+window.useMyGeo = useMyGeo;
+window.shippingFor = shippingFor;
+window.setKioscoGeo = setKioscoGeo;
+
 function renderCart() {
   const items = Object.entries(state.cart);
   if (!items.length) {
@@ -1107,10 +1172,19 @@ function renderCart() {
       return '<div class="cartitem"><span>' + esc(p ? p.nombre : id) + '<br><small>caja ' + esc(p ? p.caja : '') + ' · ' + esc(mayoristaZona(se)) + ' · ' + fmt.format(px) + ' c/u</small></span><span style="text-align:right"><b>' + fmt.format(px * q) + '</b><br><span class="cq"><button type="button" data-cq="' + esc(key) + '|-1" aria-label="Menos una caja">−</button><span aria-live="polite">' + q + '</span><button type="button" data-cq="' + esc(key) + '|1" aria-label="Más una caja">+</button></span><button type="button" data-del="' + esc(key) + '">Quitar</button></span></div>';
     }).join('');
     const subtotal = arr.reduce((sum, [key, q]) => { const [se, id] = key.split('|'); const p = all.find(x => x.id === id); return sum + (p ? (p.offers[se] || 0) * q : 0); }, 0);
-    return '<div class="provGroup"><div class="provHead"><span>🏪 <b>' + esc(mayoristaNombre(seller)) + '</b> · ' + esc(mayoristaZona(seller)) + '</span><span>' + arr.length + ' producto(s)</span></div>' + rows + '<div class="provTotal"><span>Subtotal</span><span>' + fmt.format(subtotal) + '</span></div><button class="provSend" data-prov="' + seller + '">💬 Enviar pedido a ' + esc(mayoristaNombre(seller)) + '</button></div>';
+    const shp = shippingFor(seller);
+    const envioTxt = shp.estimado ? fmt.format(shp.envio) : 'Pend. confirmación';
+    const envioSub = shp.estimado ? (' · ' + (Math.round(shp.km*10)/10) + 'km · ' + esc(shp.razon)) : (' · ' + esc(shp.razon || 'sin datos'));
+    const provTot = shp.estimado ? (subtotal + shp.envio) : subtotal;
+    return '<div class="provGroup"><div class="provHead"><span>🏪 <b>' + esc(mayoristaNombre(seller)) + '</b> · ' + esc(mayoristaZona(seller)) + '</span><span>' + arr.length + ' producto(s)</span></div>' + rows + '<div class="provTotal"><span>Subtotal</span><span>' + fmt.format(subtotal) + '</span></div><div class="provTotal"><span>Envío estimado' + envioSub + '</span><span>' + envioTxt + '</span></div><div class="provTotal"><span><b>Total' + (shp.estimado ? '' : ' (sin envío)') + '</b></span><span><b>' + fmt.format(provTot) + '</b></span></div><button class="provSend" data-prov="' + seller + '">💬 Enviar pedido a ' + esc(mayoristaNombre(seller)) + '</button></div>';
   }).join('');
-  const total = items.reduce((s, [key, q]) => { const [se, id] = key.split('|'); const p = all.find(x => x.id === id); return s + (p ? (p.offers[se] || 0) * q : 0); }, 0);
-  $('cartTotal').textContent = fmt.format(total);
+  const totalSub = items.reduce((s, [key, q]) => { const [se, id] = key.split('|'); const p = all.find(x => x.id === id); return s + (p ? (p.offers[se] || 0) * q : 0); }, 0);
+  let envioTotal = 0, envioPend = 0;
+  Object.keys(byP).forEach(seller => { const shp = shippingFor(seller); if (shp.estimado) envioTotal += shp.envio; else envioPend++; });
+  const total = totalSub + envioTotal;
+  $('cartTotal').textContent = fmt.format(total) + (envioPend ? ' + envío a confirmar' : '');
+  var envLine = $('cartEnvio');
+  if (envLine) envLine.textContent = (envioTotal ? ('+ envío estimado ' + fmt.format(envioTotal) + ' ') : '') + (envioPend ? ('· ' + envioPend + ' sin datos de envío') : (envioTotal ? '· estimado, lo confirma el mayorista' : ''));
   $('sendOrder').disabled = items.length === 0;
   $('cartItems').querySelectorAll('[data-cq]').forEach(b => b.addEventListener('click', () => {
     const cut = b.dataset.cq.lastIndexOf('|'), key = b.dataset.cq.slice(0, cut), d = Number(b.dataset.cq.slice(cut + 1));
@@ -1154,10 +1228,17 @@ function submitOrder(proveedorFiltro) {
     if (!arr) continue;
     const lines = arr.map(([key, q]) => { const [, id] = key.split('|'); const p = all.find(x => x.id === id); return '- ' + (p ? p.nombre : id) + ' x' + q + ' caja(s) · ' + fmt.format(p ? (p.offers[s] || 0) * q : 0); });
     const subtotal = arr.reduce((sum, [key, q]) => { const [, id] = key.split('|'); const p = all.find(x => x.id === id); return sum + (p ? (p.offers[s] || 0) * q : 0); }, 0);
-    const order = { id: uid('ord'), fecha: Date.now(), cliente: nombre, direccion, horario, wa, entrega: entregaTxt, detalle: 'MAYORISTA: ' + mayoristaNombre(s) + '\n' + lines.join('\n'), mayorista: s, items: arr.map(([k, q]) => { const [ss, id] = k.split('|'); return { id, qty: q, precio: ((all.find(x => x.id === id) || { offers: {} }).offers[ss] || 0) }; }), subtotal, estado: 'recibido', provincia };
+    const shp = shippingFor(s);
+    const envio = shp.estimado ? shp.envio : null;
+    const total = subtotal + (envio || 0);
+    const envioLine = shp.estimado
+      ? ('\nEnvío estimado: ' + fmt.format(shp.envio) + ' (' + (Math.round(shp.km*10)/10) + 'km × ' + (shp.precioKm||0) + ' + ' + (shp.tarifaBase||0) + ' base; ' + shp.razon + '). Lo confirma el mayorista.')
+      : ('\nEnvío: pendiente de confirmación' + (shp.razon ? ' (' + shp.razon + ')' : '') + '.');
+    const order = { id: uid('ord'), fecha: Date.now(), cliente: nombre, direccion, horario, wa, entrega: entregaTxt, detalle: 'MAYORISTA: ' + mayoristaNombre(s) + '\n' + lines.join('\n'), mayorista: s, items: arr.map(([k, q]) => { const [ss, id] = k.split('|'); return { id, qty: q, precio: ((all.find(x => x.id === id) || { offers: {} }).offers[ss] || 0) }; }), subtotal, envio: envio, envioEstimado: shp.estimado, envioKm: shp.km, envioTarifaBase: shp.tarifaBase, envioPrecioKm: shp.precioKm, envioRazon: shp.razon, total: total, estado: 'recibido', provincia };
+    const kg = getKioscoGeo(); if (kg) { order.kioscoLat = kg.lat; order.kioscoLng = kg.lng; }
     order.deviceId = DEVICE_ID; order.lote = loteId;
     DATA.orders.push(order); fbSaveOrder(order);
-    payloads.push({ s, msg: 'Hola! Soy ' + nombre + ' — ' + provincia + ' (' + direccion + ').\nPedido por mayor desde KILOCAL (' + entregaTxt + ').\nHorario: ' + horario + '\nWA: ' + wa + '\n\n' + order.detalle });
+    payloads.push({ s, msg: 'Hola! Soy ' + nombre + ' — ' + provincia + ' (' + direccion + ').\nPedido por mayor desde KILOCAL (' + entregaTxt + ').\nHorario: ' + horario + '\nWA: ' + wa + '\n\n' + order.detalle + '\n\nSubtotal: ' + fmt.format(subtotal) + envioLine + (shp.estimado ? ('\nTotal estimado: ' + fmt.format(total)) : '') });
   }
   save(DATA);
   payloads.forEach((p, idx) => { setTimeout(() => { window.open('https://wa.me/' + waFor(p.s) + '?text=' + encodeURIComponent(p.msg), '_blank', 'noopener'); }, idx * 350); });
@@ -1370,8 +1451,8 @@ $('csvPublish').addEventListener('click', () => {
 });
 function csvCell(v) { v = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(v)) v = "'" + v; return '"' + v.replace(/"/g, '""') + '"'; }
 $('exportOrders').addEventListener('click', () => {
-  const head = ['id', 'fecha', 'cliente', 'direccion', 'horario', 'whatsapp', 'mayorista', 'entrega', 'estado', 'subtotal', 'detalle'];
-  const lines = [head.join(';')].concat((DATA.orders || []).map(o => [o.id, new Date(o.fecha || 0).toISOString(), o.cliente, o.direccion, o.horario, o.wa, mayoristaNombre(o.mayorista), o.entrega, o.estado, o.subtotal, String(o.detalle || '').replace(/\n/g, ' / ')].map(csvCell).join(';')));
+  const head = ['id', 'fecha', 'cliente', 'direccion', 'horario', 'whatsapp', 'mayorista', 'entrega', 'estado', 'subtotal', 'envio_estimado', 'envio_km', 'total', 'detalle'];
+  const lines = [head.join(';')].concat((DATA.orders || []).map(o => [o.id, new Date(o.fecha || 0).toISOString(), o.cliente, o.direccion, o.horario, o.wa, mayoristaNombre(o.mayorista), o.entrega, o.estado, o.subtotal, (o.envio==null?'pendiente':o.envio), (o.envioKm==null?'':Math.round(o.envioKm*10)/10), (o.total!=null?o.total:o.subtotal), String(o.detalle || '').replace(/\n/g, ' / ')].map(csvCell).join(';')));
   const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'pedidos-kilocal-' + new Date().toISOString().slice(0, 10) + '.csv';
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
